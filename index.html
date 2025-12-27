@@ -22,11 +22,12 @@
             color: var(--neon-cyan);
             font-family: 'Rajdhani', sans-serif;
             overflow: hidden; display: flex;
+            flex-direction: row; /* Desktop Standard */
         }
 
         #ui-panel {
-            width: 35%; 
-            min-width: 400px;
+            width: 22%; /* Breite auf ca. 60% der vorherigen 35% reduziert */
+            min-width: 300px; /* Leicht reduziert für schmaleres Desktop-Panel */
             height: 100vh;
             background: var(--glass);
             backdrop-filter: blur(20px);
@@ -35,6 +36,39 @@
             box-sizing: border-box; overflow-y: auto;
             display: flex; flex-direction: column; gap: 15px;
             box-shadow: 15px 0 30px rgba(0, 242, 255, 0.1);
+        }
+
+        #canvas-container { 
+            flex-grow: 1; 
+            position: relative; 
+            height: 100vh;
+        }
+
+        /* MOBILE ANPASSUNG */
+        @media (max-aspect-ratio: 1/1), (max-width: 768px) {
+            body, html {
+                flex-direction: column; /* Stapeln: Oben Canvas, unten Panel */
+            }
+
+            #canvas-container {
+                height: 50vh;
+                width: 100vw;
+                order: 1; /* Canvas nach oben */
+            }
+
+            #ui-panel {
+                height: 50vh;
+                width: 100vw;
+                min-width: unset;
+                order: 2; /* Panel nach unten */
+                border-right: none;
+                border-top: 3px solid var(--neon-cyan);
+            }
+
+            #zoom-controls {
+                bottom: calc(50vh + 20px) !important; /* Zoom Buttons über dem Panel */
+                right: 20px !important;
+            }
         }
 
         h1 { font-family: 'Orbitron', sans-serif; font-size: 1.4rem; text-shadow: 0 0 10px var(--neon-cyan); margin: 0; }
@@ -66,8 +100,7 @@
         }
         #export-btn:hover { background: var(--neon-magenta); color: white; box-shadow: 0 0 15px var(--neon-magenta); }
 
-        #canvas-container { flex-grow: 1; position: relative; }
-        canvas { display: block; }
+        canvas { display: block; width: 100%; height: 100%; }
 
         #count-display { font-family: 'Orbitron'; font-size: 1.8rem; color: var(--neon-cyan); }
 
@@ -220,7 +253,7 @@
         let mousePos = { x: 0, y: 0 };
         let hoveredAddr = null;
         let selectedAddr = null;
-        let activeChipsList = []; // Liste für PDF Export
+        let activeChipsList = [];
 
         function sync(id, key) {
             const slider = document.getElementById(id + '-slider');
@@ -248,12 +281,18 @@
         document.getElementById('show-partial').onchange = (e) => cfg.showPartial = e.target.checked;
         document.getElementById('show-padding-circle').onchange = (e) => cfg.showPaddingCircle = e.target.checked;
 
-        canvas.addEventListener('mousemove', (e) => {
+        function updateMousePos(clientX, clientY) {
             const rect = canvas.getBoundingClientRect();
             const cx = canvas.width / 2 - (canvas.width * 0.1);
             const cy = canvas.height / 2;
-            mousePos.x = (e.clientX - rect.left - cx) / cfg.zoom + cx;
-            mousePos.y = (e.clientY - rect.top - cy) / cfg.zoom + cy;
+            mousePos.x = (clientX - rect.left - cx) / cfg.zoom + cx;
+            mousePos.y = (clientY - rect.top - cy) / cfg.zoom + cy;
+        }
+
+        canvas.addEventListener('mousemove', (e) => updateMousePos(e.clientX, e.clientY));
+        canvas.addEventListener('touchstart', (e) => {
+            const touch = e.touches[0];
+            updateMousePos(touch.clientX, touch.clientY);
         });
 
         canvas.addEventListener('mousedown', () => {
@@ -261,60 +300,28 @@
             else selectedAddr = null;
         });
 
-        // --- PDF EXPORT FUNKTION ---
         document.getElementById('export-btn').addEventListener('click', () => {
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
             const timestamp = new Date().toLocaleString();
-
-            // 1. Titel & Projektdaten
             doc.setFontSize(18);
             doc.text("CYBER PACKER PRO - REPORT", 14, 20);
-            doc.setFontSize(10);
-            doc.text(`Erstellt am: ${timestamp}`, 14, 28);
-
             const projectData = [
                 ["Parameter", "Wert"],
                 ["Wafer Durchmesser", (cfg.radius * 2) + " mm"],
                 ["Chip Breite (w)", cfg.pWidth + " mm"],
                 ["Chip Hoehe (h)", cfg.pHeight + " mm"],
-                ["Winkel Alpha", cfg.alpha + " deg"],
-                ["Scribe Line X (Gap)", cfg.gapX + " mm"],
-                ["Scribe Line Y (Gap)", cfg.gapY + " mm"],
-                ["Padding", cfg.padding + " mm"],
                 ["Net Chips (Total)", activeChipsList.length.toString()]
             ];
-
-            doc.autoTable({
-                startY: 35,
-                head: [projectData[0]],
-                body: projectData.slice(1),
-                theme: 'grid',
-                headStyles: { fillColor: [0, 242, 255] }
-            });
-
-            // 2. Zeichnung hinzufügen (Screenshot vom Canvas)
+            doc.autoTable({ startY: 35, head: [projectData[0]], body: projectData.slice(1), theme: 'grid' });
             const imgData = canvas.toDataURL('image/png');
             doc.addPage();
-            doc.text("WAFER LAYOUT VORSCHAU", 14, 20);
-            // Zentriert einfügen, Seitenverhältnis beibehalten
             doc.addImage(imgData, 'PNG', 10, 30, 190, 120);
-
-            // 3. Tabelle mit Chipnamen
             doc.addPage();
-            doc.text("CHIP LISTE (NET GOOD DIES)", 14, 20);
-            
+            doc.text("CHIP LISTE", 14, 20);
             const tableRows = activeChipsList.map(chip => [chip.id, chip.status, chip.posX.toFixed(2), chip.posY.toFixed(2)]);
-            
-            doc.autoTable({
-                startY: 30,
-                head: [['Chip ID', 'Status', 'X Pos (mm)', 'Y Pos (mm)']],
-                body: tableRows,
-                theme: 'striped',
-                headStyles: { fillColor: [255, 0, 255] }
-            });
-
-            doc.save(`CyberPacker_Report_${Date.now()}.pdf`);
+            doc.autoTable({ startY: 30, head: [['Chip ID', 'Status', 'X Pos', 'Y Pos']], body: tableRows });
+            doc.save(`CyberPacker_Report.pdf`);
         });
 
         function seededRandom(c, r) {
@@ -340,8 +347,8 @@
         }
 
         function draw() {
-            const screenW = canvas.width = window.innerWidth;
-            const screenH = canvas.height = window.innerHeight;
+            const screenW = canvas.width = canvas.parentElement.clientWidth;
+            const screenH = canvas.height = canvas.parentElement.clientHeight;
             const cx = screenW / 2 - (screenW * 0.1); 
             const cy = screenH / 2;
 
@@ -355,21 +362,13 @@
             ctx.lineWidth = 4 / cfg.zoom;
             ctx.beginPath(); ctx.arc(cx, cy, cfg.radius, 0, Math.PI*2); ctx.stroke();
 
-            if (cfg.showPaddingCircle) {
-                ctx.setLineDash([5, 10]);
-                ctx.strokeStyle = "rgba(0, 242, 255, 0.4)";
-                ctx.lineWidth = 1 / cfg.zoom;
-                ctx.beginPath(); ctx.arc(cx, cy, cfg.radius - cfg.padding, 0, Math.PI*2); ctx.stroke();
-                ctx.setLineDash([]);
-            }
-
             const shiftX = cfg.pHeight / Math.tan((cfg.alpha * Math.PI) / 180);
             const stepX = cfg.pWidth + cfg.gapX;
             const stepY = cfg.pHeight + cfg.gapY;
             
             let count = 0;
             let currentHover = null;
-            let tempChipsList = []; // Liste für den Export sammeln
+            let tempChipsList = [];
             const range = Math.ceil(cfg.radius * 2 / Math.min(cfg.pHeight, cfg.pWidth)) + 15;
             
             for (let rIdx = -range; rIdx < range; rIdx++) {
@@ -377,7 +376,6 @@
                     const x = cx + cIdx * stepX + rIdx * shiftX - cfg.pWidth/2 + cfg.offsetX;
                     const y = cy + rIdx * stepY - cfg.pHeight/2 + cfg.offsetY;
                     const verts = getParallelogram(x, y, cfg.pWidth, cfg.pHeight, cfg.alpha);
-
                     const limit = cfg.radius - cfg.padding;
                     let inside = true;
                     let touchesCircle = false;
@@ -392,7 +390,6 @@
                         const isThisHovered = isPointInPoly(mousePos, verts);
                         const isThisSelected = selectedAddr === addr;
                         if (isThisHovered) currentHover = addr;
-
                         const rnd = seededRandom(cIdx, rIdx);
                         const isGood = rnd < (cfg.ratio / 100);
 
@@ -401,63 +398,33 @@
                             tempChipsList.push({ id: addr, status: isGood ? 'GOOD' : 'BAD', posX: x - cx, posY: y - cy });
                         }
 
-                        if (!inside) {
-                            ctx.strokeStyle = "rgba(100, 100, 100, 0.5)";
-                            ctx.fillStyle = "rgba(100, 100, 100, 0.1)";
-                        } else if (cfg.showEval) {
-                            ctx.strokeStyle = isGood ? "#00ff00" : "#ff0000";
-                            ctx.fillStyle = isGood ? "rgba(0,255,0,0.15)" : "rgba(255,0,0,0.15)";
-                        } else {
-                            ctx.strokeStyle = `hsl(${cfg.hueShape}, 100%, 50%)`;
-                            ctx.fillStyle = "transparent";
-                        }
+                        if (!inside) { ctx.strokeStyle = "rgba(100, 100, 100, 0.5)"; ctx.fillStyle = "rgba(100, 100, 100, 0.1)"; }
+                        else if (cfg.showEval) { ctx.strokeStyle = isGood ? "#00ff00" : "#ff0000"; ctx.fillStyle = isGood ? "rgba(0,255,0,0.15)" : "rgba(255,0,0,0.15)"; }
+                        else { ctx.strokeStyle = `hsl(280, 100%, 50%)`; ctx.fillStyle = "transparent"; }
 
-                        if (isThisHovered || isThisSelected) {
-                            ctx.lineWidth = 3 / cfg.zoom;
-                            ctx.shadowBlur = 10; ctx.shadowColor = ctx.strokeStyle;
-                        } else {
-                            ctx.lineWidth = 1 / cfg.zoom;
-                            ctx.shadowBlur = 0;
-                        }
+                        if (isThisHovered || isThisSelected) { ctx.lineWidth = 3/cfg.zoom; ctx.shadowBlur = 10; ctx.shadowColor = ctx.strokeStyle; }
+                        else { ctx.lineWidth = 1/cfg.zoom; ctx.shadowBlur = 0; }
 
-                        ctx.beginPath();
-                        ctx.moveTo(verts[0].x, verts[0].y);
-                        verts.forEach(v => ctx.lineTo(v.x, v.y));
-                        ctx.closePath(); 
-                        if (inside || cfg.showEval) ctx.fill();
-                        ctx.stroke();
+                        ctx.beginPath(); ctx.moveTo(verts[0].x, verts[0].y);
+                        verts.forEach(v => ctx.lineTo(v.x, v.y)); ctx.closePath(); 
+                        if (inside || cfg.showEval) ctx.fill(); ctx.stroke();
                         ctx.shadowBlur = 0;
-                        
-                        if (cfg.showLabels && inside) {
-                            ctx.fillStyle = "rgba(255,255,255,0.6)";
-                            ctx.font = `${8/cfg.zoom}px Orbitron`;
-                            ctx.textAlign = "center";
-                            ctx.fillText(addr, x + cfg.pWidth/2 + shiftX/2, y + cfg.pHeight/2 + (4/cfg.zoom));
-                        }
+                        if (cfg.showLabels && inside) { ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.font = `${8/cfg.zoom}px Orbitron`; ctx.textAlign = "center"; ctx.fillText(addr, x + cfg.pWidth/2 + shiftX/2, y + cfg.pHeight/2 + (4/cfg.zoom)); }
                     }
                 }
             }
-            hoveredAddr = currentHover;
-            activeChipsList = tempChipsList;
-            
-            const displayTarget = selectedAddr || hoveredAddr;
-            if (displayTarget) {
+            hoveredAddr = currentHover; activeChipsList = tempChipsList;
+            if (selectedAddr || hoveredAddr) {
+                const displayTarget = selectedAddr || hoveredAddr;
                 const headerY = cy - cfg.radius - 40;
-                ctx.font = `bold ${20/cfg.zoom}px Orbitron`;
-                ctx.textAlign = "center";
-                const parts = displayTarget.split('-').map(p => parseInt(p.replace(/\D/g,'')));
-                const rnd = seededRandom(parts[0], parts[1]);
-                const isGood = rnd < (cfg.ratio / 100);
-                const statusText = isGood ? " GOOD" : " BAD";
-                ctx.fillStyle = isGood ? "#00ff00" : "#ff0000";
-                ctx.fillText(`ADDR: ${displayTarget} | STATUS: ${statusText}`, cx, headerY);
+                ctx.font = `bold ${20/cfg.zoom}px Orbitron`; ctx.textAlign = "center";
+                ctx.fillStyle = "#00f2ff";
+                ctx.fillText(`ADDR: ${displayTarget}`, cx, headerY);
             }
-
             ctx.restore();
             document.getElementById('count-display').innerText = count.toString().padStart(3, '0');
             requestAnimationFrame(draw);
         }
-
         window.onresize = () => draw();
         draw();
     </script>

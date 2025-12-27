@@ -358,9 +358,22 @@
             ctx.save();
             ctx.translate(cx, cy); ctx.scale(cfg.zoom, cfg.zoom); ctx.translate(-cx, -cy);
 
+            // Wafer Ring
             ctx.strokeStyle = `hsl(${cfg.hueCircle}, 100%, 50%)`;
             ctx.lineWidth = 4 / cfg.zoom;
             ctx.beginPath(); ctx.arc(cx, cy, cfg.radius, 0, Math.PI*2); ctx.stroke();
+
+            // PADDING KREIS (FIX)
+            if (cfg.showPaddingCircle) {
+                ctx.save();
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = "rgba(0, 242, 255, 0.4)";
+                ctx.lineWidth = 2 / cfg.zoom;
+                ctx.beginPath();
+                ctx.arc(cx, cy, cfg.radius - cfg.padding, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
 
             const shiftX = cfg.pHeight / Math.tan((cfg.alpha * Math.PI) / 180);
             const stepX = cfg.pWidth + cfg.gapX;

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyber Parallelogram Packer - Pro Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rajdhani:wght@300;500&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root {
+            --neon-cyan: #00f2ff;
+            --neon-magenta: #ff00ff;
+            --neon-purple: #bc13fe;
+            --bg-dark: #050505;
+            --glass: rgba(0, 15, 30, 0.9);
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: var(--bg-dark);
+            color: var(--neon-cyan);
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden; display: flex;
+        }
+
+        #ui-panel {
+            width: 35%; 
+            min-width: 400px;
+            height: 100vh;
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border-right: 3px solid var(--neon-cyan);
+            z-index: 200; padding: 30px;
+            box-sizing: border-box; overflow-y: auto;
+            display: flex; flex-direction: column; gap: 15px;
+            box-shadow: 15px 0 30px rgba(0, 242, 255, 0.1);
+        }
+
+        h1 { font-family: 'Orbitron', sans-serif; font-size: 1.4rem; text-shadow: 0 0 10px var(--neon-cyan); margin: 0; }
+
+        .control-group { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid rgba(0, 242, 255, 0.15); padding-bottom: 12px; }
+        .row { display: flex; align-items: center; gap: 15px; }
+        .switch-row { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: var(--neon-cyan); }
+        label { font-size: 0.85rem; text-transform: uppercase; color: var(--neon-magenta); font-weight: bold; flex: 1; }
+        
+        input[type=number] {
+            width: 80px; background: rgba(0,0,0,0.7); border: 1px solid var(--neon-cyan);
+            color: white; font-family: 'Orbitron'; font-size: 0.8rem; padding: 5px;
+        }
+
+        input[type=range] { flex: 2; cursor: pointer; accent-color: var(--neon-cyan); }
+        input[type=checkbox] { cursor: pointer; width: 18px; height: 18px; }
+
+        #export-btn {
+            background: transparent;
+            border: 1px solid var(--neon-magenta);
+            color: var(--neon-magenta);
+            padding: 10px;
+            font-family: 'Orbitron';
+            cursor: pointer;
+            transition: 0.3s;
+            text-transform: uppercase;
+            font-size: 0.7rem;
+            margin-top: 10px;
+        }
+        #export-btn:hover { background: var(--neon-magenta); color: white; box-shadow: 0 0 15px var(--neon-magenta); }
+
+        #canvas-container { flex-grow: 1; position: relative; }
+        canvas { display: block; }
+
+        #count-display { font-family: 'Orbitron'; font-size: 1.8rem; color: var(--neon-cyan); }
+
+        #zoom-controls {
+            position: fixed; bottom: 30px; right: 30px;
+            display: flex; flex-direction: column; gap: 10px; z-index: 300;
+        }
+
+        .zoom-btn {
+            width: 50px; height: 50px; background: var(--glass);
+            border: 2px solid var(--neon-cyan); color: var(--neon-cyan);
+            font-family: 'Orbitron'; font-size: 1.5rem; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: 0.2s; box-shadow: 0 0 10px rgba(0, 242, 255, 0.2);
+        }
+        .zoom-btn:hover { background: var(--neon-cyan); color: black; box-shadow: 0 0 20px var(--neon-cyan); }
+    </style>
+</head>
+<body>
+
+    <div id="ui-panel">
+        <h1>CYBER PACKER PRO</h1>
+        
+        <div class="control-group">
+            <label>Durchmesser</label>
+            <div class="row">
+                <input type="range" id="radius-slider" min="200" max="1200" value="600">
+                <input type="number" id="radius-num" value="600">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Winkel Alpha (°)</label>
+            <div class="row">
+                <input type="range" id="alpha-slider" min="0.1" max="179.9" step="0.1" value="60">
+                <input type="number" id="alpha-num" value="60" step="0.1">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Breite (w) / Höhe (h)</label>
+            <div class="row">
+                <input type="number" id="width-num" value="60">
+                <input type="range" id="width-slider" min="5" max="300" value="60">
+            </div>
+            <div class="row">
+                <input type="number" id="height-num" value="50">
+                <input type="range" id="height-slider" min="5" max="300" value="50">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Scribe Line / Gap (mm)</label>
+            <div class="row">
+                <label style="font-size: 0.65rem; color: var(--neon-cyan);">Gap X</label>
+                <input type="range" id="gapX-slider" min="0" max="50" step="0.5" value="2">
+                <input type="number" id="gapX-num" value="2" step="0.5">
+            </div>
+            <div class="row">
+                <label style="font-size: 0.65rem; color: var(--neon-cyan);">Gap Y</label>
+                <input type="range" id="gapY-slider" min="0" max="50" step="0.5" value="2">
+                <input type="number" id="gapY-num" value="2" step="0.5">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Grid Alignment (Offset mm)</label>
+            <div class="row">
+                <label style="font-size: 0.7rem; color: var(--neon-cyan);">X</label>
+                <input type="range" id="offsetX-slider" min="-100" max="100" value="0">
+                <input type="number" id="offsetX-num" value="0">
+            </div>
+            <div class="row">
+                <label style="font-size: 0.7rem; color: var(--neon-cyan);">Y</label>
+                <input type="range" id="offsetY-slider" min="-100" max="100" value="0">
+                <input type="number" id="offsetY-num" value="0">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Innenabstand (Padding)</label>
+            <div class="row">
+                <input type="range" id="pad-slider" min="0" max="150" value="10">
+                <input type="number" id="pad-num" value="10">
+            </div>
+            <div class="switch-row">
+                <input type="checkbox" id="show-padding-circle" checked> <span>Padding-Kreis anzeigen</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Qualitäts-Ratio (0% Rot / 100% Grün)</label>
+            <div class="row">
+                <input type="range" id="ratio-slider" min="0" max="100" value="50">
+                <input type="number" id="ratio-num" value="50">
+            </div>
+            <div class="switch-row">
+                <input type="checkbox" id="show-eval-color" checked> <span>Qualitäts-Farben einblenden</span>
+            </div>
+            <div class="switch-row">
+                <input type="checkbox" id="show-partial" checked> <span>Partial Dies (grau) anzeigen</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Adressen-Anzeige</label>
+            <div class="switch-row">
+                <input type="checkbox" id="show-labels" checked> <span>Labels im Grid dauerhaft zeigen</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Farben (Design)</label>
+            <label style="font-size: 0.7rem;">Ring Farbe</label>
+            <input type="range" id="color-circle" min="0" max="360" value="180">
+            <label style="font-size: 0.7rem;">BG Lum</label>
+            <input type="range" id="color-bg" min="0" max="25" value="5">
+        </div>
+
+        <button id="export-btn">PDF Exportieren</button>
+
+        <div id="stats">
+            <div style="font-size: 0.8rem; opacity: 0.7;">TOTAL PACKED (NET):</div>
+            <div id="count-display">000</div>
+        </div>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div id="zoom-controls">
+        <button class="zoom-btn" onclick="adjustZoom(0.1)">+</button>
+        <button class="zoom-btn" onclick="adjustZoom(-0.1)">-</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let cfg = { 
+            radius: 300, alpha: 60, pWidth: 60, pHeight: 50, padding: 10, 
+            gapX: 2, gapY: 2, offsetX: 0, offsetY: 0,
+            hueShape: 280, hueCircle: 180, bgLum: 5, 
+            ratio: 50, showEval: true, showLabels: true,
+            showPartial: true, showPaddingCircle: true,
+            zoom: 1.0
+        };
+        
+        let mousePos = { x: 0, y: 0 };
+        let hoveredAddr = null;
+        let selectedAddr = null;
+        let activeChipsList = []; // Liste für PDF Export
+
+        function sync(id, key) {
+            const slider = document.getElementById(id + '-slider');
+            const num = document.getElementById(id + '-num');
+            const update = (val) => {
+                cfg[key] = parseFloat(val) / (key === 'radius' ? 2 : 1);
+                slider.value = val; num.value = val;
+            };
+            slider.oninput = (e) => update(e.target.value);
+            num.onchange = (e) => update(e.target.value);
+            update(slider.value);
+        }
+
+        function adjustZoom(delta) { cfg.zoom = Math.max(0.1, Math.min(5, cfg.zoom + delta)); }
+
+        ['radius', 'alpha', 'pWidth', 'pHeight', 'padding', 'gapX', 'gapY', 'offsetX', 'offsetY', 'ratio'].forEach(k => {
+            const id = k === 'pWidth' ? 'width' : k === 'pHeight' ? 'height' : k === 'padding' ? 'pad' : k;
+            sync(id, k);
+        });
+
+        document.getElementById('color-circle').oninput = (e) => cfg.hueCircle = e.target.value;
+        document.getElementById('color-bg').oninput = (e) => cfg.bgLum = e.target.value;
+        document.getElementById('show-eval-color').onchange = (e) => cfg.showEval = e.target.checked;
+        document.getElementById('show-labels').onchange = (e) => cfg.showLabels = e.target.checked;
+        document.getElementById('show-partial').onchange = (e) => cfg.showPartial = e.target.checked;
+        document.getElementById('show-padding-circle').onchange = (e) => cfg.showPaddingCircle = e.target.checked;
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const cx = canvas.width / 2 - (canvas.width * 0.1);
+            const cy = canvas.height / 2;
+            mousePos.x = (e.clientX - rect.left - cx) / cfg.zoom + cx;
+            mousePos.y = (e.clientY - rect.top - cy) / cfg.zoom + cy;
+        });
+
+        canvas.addEventListener('mousedown', () => {
+            if (hoveredAddr) selectedAddr = hoveredAddr;
+            else selectedAddr = null;
+        });
+
+        // --- PDF EXPORT FUNKTION ---
+        document.getElementById('export-btn').addEventListener('click', () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const timestamp = new Date().toLocaleString();
+
+            // 1. Titel & Projektdaten
+            doc.setFontSize(18);
+            doc.text("CYBER PACKER PRO - REPORT", 14, 20);
+            doc.setFontSize(10);
+            doc.text(`Erstellt am: ${timestamp}`, 14, 28);
+
+            const projectData = [
+                ["Parameter", "Wert"],
+                ["Wafer Durchmesser", (cfg.radius * 2) + " mm"],
+                ["Chip Breite (w)", cfg.pWidth + " mm"],
+                ["Chip Hoehe (h)", cfg.pHeight + " mm"],
+                ["Winkel Alpha", cfg.alpha + " deg"],
+                ["Scribe Line X (Gap)", cfg.gapX + " mm"],
+                ["Scribe Line Y (Gap)", cfg.gapY + " mm"],
+                ["Padding", cfg.padding + " mm"],
+                ["Net Chips (Total)", activeChipsList.length.toString()]
+            ];
+
+            doc.autoTable({
+                startY: 35,
+                head: [projectData[0]],
+                body: projectData.slice(1),
+                theme: 'grid',
+                headStyles: { fillColor: [0, 242, 255] }
+            });
+
+            // 2. Zeichnung hinzufügen (Screenshot vom Canvas)
+            const imgData = canvas.toDataURL('image/png');
+            doc.addPage();
+            doc.text("WAFER LAYOUT VORSCHAU", 14, 20);
+            // Zentriert einfügen, Seitenverhältnis beibehalten
+            doc.addImage(imgData, 'PNG', 10, 30, 190, 120);
+
+            // 3. Tabelle mit Chipnamen
+            doc.addPage();
+            doc.text("CHIP LISTE (NET GOOD DIES)", 14, 20);
+            
+            const tableRows = activeChipsList.map(chip => [chip.id, chip.status, chip.posX.toFixed(2), chip.posY.toFixed(2)]);
+            
+            doc.autoTable({
+                startY: 30,
+                head: [['Chip ID', 'Status', 'X Pos (mm)', 'Y Pos (mm)']],
+                body: tableRows,
+                theme: 'striped',
+                headStyles: { fillColor: [255, 0, 255] }
+            });
+
+            doc.save(`CyberPacker_Report_${Date.now()}.pdf`);
+        });
+
+        function seededRandom(c, r) {
+            const x = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
+            return x - Math.floor(x);
+        }
+
+        function getParallelogram(x, y, w, h, alphaDeg) {
+            const alpha = (alphaDeg * Math.PI) / 180;
+            const shift = h / Math.tan(alpha);
+            return [{x, y}, {x: x+w, y}, {x: x+w+shift, y: y+h}, {x: x+shift, y: y+h}];
+        }
+
+        function isPointInPoly(p, verts) {
+            let isInside = false;
+            for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+                if (((verts[i].y > p.y) !== (verts[j].y > p.y)) &&
+                    (p.x < (verts[j].x - verts[i].x) * (p.y - verts[i].y) / (verts[j].y - verts[i].y) + verts[i].x)) {
+                    isInside = !isInside;
+                }
+            }
+            return isInside;
+        }
+
+        function draw() {
+            const screenW = canvas.width = window.innerWidth;
+            const screenH = canvas.height = window.innerHeight;
+            const cx = screenW / 2 - (screenW * 0.1); 
+            const cy = screenH / 2;
+
+            ctx.fillStyle = `hsl(240, 30%, ${cfg.bgLum}%)`;
+            ctx.fillRect(0, 0, screenW, screenH);
+
+            ctx.save();
+            ctx.translate(cx, cy); ctx.scale(cfg.zoom, cfg.zoom); ctx.translate(-cx, -cy);
+
+            ctx.strokeStyle = `hsl(${cfg.hueCircle}, 100%, 50%)`;
+            ctx.lineWidth = 4 / cfg.zoom;
+            ctx.beginPath(); ctx.arc(cx, cy, cfg.radius, 0, Math.PI*2); ctx.stroke();
+
+            if (cfg.showPaddingCircle) {
+                ctx.setLineDash([5, 10]);
+                ctx.strokeStyle = "rgba(0, 242, 255, 0.4)";
+                ctx.lineWidth = 1 / cfg.zoom;
+                ctx.beginPath(); ctx.arc(cx, cy, cfg.radius - cfg.padding, 0, Math.PI*2); ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            const shiftX = cfg.pHeight / Math.tan((cfg.alpha * Math.PI) / 180);
+            const stepX = cfg.pWidth + cfg.gapX;
+            const stepY = cfg.pHeight + cfg.gapY;
+            
+            let count = 0;
+            let currentHover = null;
+            let tempChipsList = []; // Liste für den Export sammeln
+            const range = Math.ceil(cfg.radius * 2 / Math.min(cfg.pHeight, cfg.pWidth)) + 15;
+            
+            for (let rIdx = -range; rIdx < range; rIdx++) {
+                for (let cIdx = -range; cIdx < range; cIdx++) {
+                    const x = cx + cIdx * stepX + rIdx * shiftX - cfg.pWidth/2 + cfg.offsetX;
+                    const y = cy + rIdx * stepY - cfg.pHeight/2 + cfg.offsetY;
+                    const verts = getParallelogram(x, y, cfg.pWidth, cfg.pHeight, cfg.alpha);
+
+                    const limit = cfg.radius - cfg.padding;
+                    let inside = true;
+                    let touchesCircle = false;
+                    for (let v of verts) { 
+                        const dist = Math.sqrt((v.x-cx)**2 + (v.y-cy)**2);
+                        if (dist > limit) inside = false; 
+                        if (dist > cfg.radius) touchesCircle = true;
+                    }
+
+                    if (inside || (cfg.showPartial && !touchesCircle)) {
+                        const addr = `C${cIdx}-R${rIdx}`;
+                        const isThisHovered = isPointInPoly(mousePos, verts);
+                        const isThisSelected = selectedAddr === addr;
+                        if (isThisHovered) currentHover = addr;
+
+                        const rnd = seededRandom(cIdx, rIdx);
+                        const isGood = rnd < (cfg.ratio / 100);
+
+                        if (inside) {
+                            count++;
+                            tempChipsList.push({ id: addr, status: isGood ? 'GOOD' : 'BAD', posX: x - cx, posY: y - cy });
+                        }
+
+                        if (!inside) {
+                            ctx.strokeStyle = "rgba(100, 100, 100, 0.5)";
+                            ctx.fillStyle = "rgba(100, 100, 100, 0.1)";
+                        } else if (cfg.showEval) {
+                            ctx.strokeStyle = isGood ? "#00ff00" : "#ff0000";
+                            ctx.fillStyle = isGood ? "rgba(0,255,0,0.15)" : "rgba(255,0,0,0.15)";
+                        } else {
+                            ctx.strokeStyle = `hsl(${cfg.hueShape}, 100%, 50%)`;
+                            ctx.fillStyle = "transparent";
+                        }
+
+                        if (isThisHovered || isThisSelected) {
+                            ctx.lineWidth = 3 / cfg.zoom;
+                            ctx.shadowBlur = 10; ctx.shadowColor = ctx.strokeStyle;
+                        } else {
+                            ctx.lineWidth = 1 / cfg.zoom;
+                            ctx.shadowBlur = 0;
+                        }
+
+                        ctx.beginPath();
+                        ctx.moveTo(verts[0].x, verts[0].y);
+                        verts.forEach(v => ctx.lineTo(v.x, v.y));
+                        ctx.closePath(); 
+                        if (inside || cfg.showEval) ctx.fill();
+                        ctx.stroke();
+                        ctx.shadowBlur = 0;
+                        
+                        if (cfg.showLabels && inside) {
+                            ctx.fillStyle = "rgba(255,255,255,0.6)";
+                            ctx.font = `${8/cfg.zoom}px Orbitron`;
+                            ctx.textAlign = "center";
+                            ctx.fillText(addr, x + cfg.pWidth/2 + shiftX/2, y + cfg.pHeight/2 + (4/cfg.zoom));
+                        }
+                    }
+                }
+            }
+            hoveredAddr = currentHover;
+            activeChipsList = tempChipsList;
+            
+            const displayTarget = selectedAddr || hoveredAddr;
+            if (displayTarget) {
+                const headerY = cy - cfg.radius - 40;
+                ctx.font = `bold ${20/cfg.zoom}px Orbitron`;
+                ctx.textAlign = "center";
+                const parts = displayTarget.split('-').map(p => parseInt(p.replace(/\D/g,'')));
+                const rnd = seededRandom(parts[0], parts[1]);
+                const isGood = rnd < (cfg.ratio / 100);
+                const statusText = isGood ? " GOOD" : " BAD";
+                ctx.fillStyle = isGood ? "#00ff00" : "#ff0000";
+                ctx.fillText(`ADDR: ${displayTarget} | STATUS: ${statusText}`, cx, headerY);
+            }
+
+            ctx.restore();
+            document.getElementById('count-display').innerText = count.toString().padStart(3, '0');
+            requestAnimationFrame(draw);
+        }
+
+        window.onresize = () => draw();
+        draw();
+    </script>
+</body>
+</html>
